@@ -2,13 +2,13 @@
 import json, os, random
 
 def mc(q, opts, ans, why, skill, passage=None, listen=None, voice=None, speakers=None):
-    order = list(range(len(opts))); random.Random("pte" + q[:30] + str(len(opts))).shuffle(order)
+    order = list(range(len(opts))); random.Random("pte" + q[:30] + opts[ans] + (listen or passage or "")[:40]).shuffle(order)
     d = {"skill": skill, "q": q, "opts": [opts[i] for i in order], "ans": order.index(ans), "why": why}
     for k, v in (("passage", passage), ("listen", listen), ("voice", voice), ("speakers", speakers)):
         if v: d[k] = v
     return d
 def multi(q, opts, ans, why, skill, passage=None, listen=None, voice=None):
-    order = list(range(len(opts))); random.Random("ptem" + q[:30]).shuffle(order)
+    order = list(range(len(opts))); random.Random("ptem" + q[:30] + opts[0] + (listen or passage or "")[:40]).shuffle(order)
     d = {"skill": skill, "kind": "multi", "q": q, "opts": [opts[i] for i in order], "ans": sorted(order.index(a) for a in ans), "why": why}
     if passage: d["passage"] = passage
     if listen: d["listen"] = listen; d["voice"] = voice or "f"
@@ -154,13 +154,81 @@ for s in ["The deadline for applications is the end of June.", "Students must co
     LS.append(fill("Write from Dictation", "<b>Write from Dictation.</b> Play the sentence, then type it exactly as you heard it.", s, f"\"{s}\"", listen=s, voice="f"))
 assert len(LS) == 21, len(LS)
 
-EXAM = {"id": "pte", "title": "PTE Academic", "short": "PTE", "version": "2026.12.29.1", "accent": "en-GB", "voiceVariant": 1,
-        "intro": "One full model test in the PTE Academic format (22 question types, updated 7 August 2025), about 2 hours: Speaking & Writing, Reading and Listening. Pearson does not publish exact item counts, so the number of each type here follows common patterns.",
-        "scoreNote": "This is a raw count of correct Reading and Listening answers, not an official PTE score (10 to 90).",
-        "sections": [
-         {"name": "Speaking & Writing", "minutes": 80, "intro": "Personal Introduction, Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Answer Short Question, Summarize Group Discussion, Respond to a Situation, Summarize Written Text and Write Essay. Speak aloud or record yourself, then compare with the samples.", "items": SW},
-         {"name": "Reading", "minutes": 28, "intro": "Fill in the Blanks (dropdown and drag and drop), Multiple Choice (single and multiple answers) and Reorder Paragraph.", "items": RD},
-         {"name": "Listening", "minutes": 35, "intro": "Use headphones if you can. In the real test each recording plays once.", "items": LS}]}
+SECS = [{"name": "Speaking & Writing", "minutes": 80, "intro": "Personal Introduction, Read Aloud, Repeat Sentence, Describe Image, Retell Lecture, Answer Short Question, Summarize Group Discussion, Respond to a Situation, Summarize Written Text and Write Essay. Speak aloud or record yourself, then compare with the samples."},
+        {"name": "Reading", "minutes": 28, "intro": "Fill in the Blanks (dropdown and drag and drop), Multiple Choice (single and multiple answers) and Reorder Paragraph."},
+        {"name": "Listening", "minutes": 35, "intro": "Use headphones if you can. In the real test each recording plays once."}]
+TESTS = [{"name": "Model Test 1", "sections": [dict(sec, items=it) for sec, it in zip(SECS, (SW, RD, LS))]}]
+
+# ---------------- tests 2-10 from the banks ----------------
+LET = "ABCDE"
+def reorder(sents, seed):
+    """sents in the right order; shown with shuffled letters; options = right order + 3 wrong orders"""
+    n = len(sents); rnd = random.Random(seed); lab = list(LET[:n]); rnd.shuffle(lab)   # lab[i] = letter of sentence i
+    shown = sorted(range(n), key=lambda i: lab[i]); passage = "<br>".join(f"({lab[i]}) {sents[i]}" for i in shown)
+    right = [lab[i] for i in range(n)]; wrongs = []
+    for a, b in ((1, 2), (2, 3), (0, 1), (0, 3), (1, 3)):
+        w = right[:]; w[a], w[b] = w[b], w[a]
+        if w not in wrongs: wrongs.append(w)
+        if len(wrongs) == 3: break
+    return passage, [", ".join(right)] + [", ".join(w) for w in wrongs]
+def build_bank(b, tn):
+    SW = [speak("Personal Introduction (not scored)", SW_PI_Q, b["pi"], 30, prep=25)]
+    SW += [speak("Read Aloud", "<b>Read Aloud.</b> Read the text aloud as naturally and clearly as you can. You have 30 to 40 seconds to prepare.", "Read it at an even pace, with clear stress on key words and natural pauses at commas and full stops.", 40, passage=t, prep=35) for t in b["ra"]]
+    SW += [speak("Repeat Sentence", "<b>Repeat Sentence.</b> Play the sentence, then repeat it exactly as you heard it.", f"\"{t}\"", 15, listen=t, voice="m") for t in b["rs"]]
+    SW += [speak("Describe Image", "<b>Describe Image.</b> Study the image for 25 seconds, then describe it in detail. You have 40 seconds.", smp, 40, passage=bars(*ch), prep=25) for ch, smp in b["di"]]
+    SW += [speak("Retell Lecture", "<b>Retell Lecture.</b> Play the lecture (up to 90 seconds), then retell it in your own words. You have 10 seconds to prepare and 40 seconds to speak.", smp, 40, listen=t, voice="m", prep=10) for t, smp in b["rl"]]
+    SW += [speak("Answer Short Question", "<b>Answer Short Question.</b> Play the question, then answer with one word or a few words.", a, 10, listen=q, voice="f") for q, a in b["asq"]]
+    SW += [speak("Summarize Group Discussion", "<b>Summarize Group Discussion.</b> Play the discussion, then summarize the main points and each speaker's view. You have 10 seconds to prepare and 2 minutes to speak.", smp, 120, listen=t, speakers=sp, prep=10) for t, sp, smp in b["sgd"]]
+    SW += [speak("Respond to a Situation", "<b>Respond to a Situation.</b> Read the situation, then respond as you would in real life. You have 40 seconds to speak.", smp, 40, passage=t, prep=10) for t, smp in b["rts"]]
+    SW += [write("Summarize Written Text", "<b>Summarize Written Text.</b> Read the passage and write ONE sentence (5 to 75 words) that summarizes it. You have 10 minutes.", smp, 30, passage=t) for t, smp in b["swt"]]
+    SW.append(write("Write Essay", f"<b>Write Essay.</b> You have 20 minutes. Write 200 to 300 words.<br><i>{b['essay'][0]}</i>", b["essay"][1], 200))
+    RD = []
+    for text, blanks in b["fd"]:
+        for k, (right, wrongs, why) in enumerate(blanks, 1):
+            RD.append(mc(f"Reading and Writing Fill in the Blanks: choose the best word for blank ({k}).", [right] + wrongs, 0, why, "Fill in the Blanks (Dropdown)", passage=text))
+    for text, q, opts, ans, why in b["mcm"]:
+        RD.append(multi(q, opts, ans, why, "Multiple Choice, Multiple Answers", passage=text))
+    for j, sents in enumerate(b["ro"]):
+        passage, opts = reorder(sents, f"ro{tn}{j}")
+        RD.append(mc("Re-order Paragraphs: put the sentences in the correct order.", opts, 0, f"Correct order: {opts[0]}. Follow the time words and links between sentences.", "Reorder Paragraph", passage=passage))
+    for bank, text, answers in b["dd"]:
+        for k, (a, why) in enumerate(answers, 1):
+            RD.append(mc(f"Reading Fill in the Blanks (drag and drop): which word from the bank goes in blank ({k})?", bank, bank.index(a), why, "Fill in the Blanks (Drag and Drop)", passage=f"Word bank: <b>{', '.join(bank)}</b><br>{text}"))
+    for text, q, right, wrongs, why in b["mcs"]:
+        RD.append(mc(q, [right] + wrongs, 0, why, "Multiple Choice, Single Answer", passage=text))
+    LS = [write("Summarize Spoken Text", "<b>Summarize Spoken Text.</b> Play the recording, then write a summary of 50 to 70 words. You have 10 minutes.", b["sst"][1], 50, listen=b["sst"][0], voice="m")]
+    for j, (text, q, opts, ans, why) in enumerate(b["lmcm"]):
+        LS.append(multi(q, opts, ans, why, "Multiple Choice, Multiple Answers", listen=text, voice="fm"[j % 2]))
+    for full, answers in b["fibl"]:
+        gapped = full
+        for k, a in enumerate(answers, 1): gapped = re.sub(r"\b" + re.escape(a) + r"\b", f"___({k})___", gapped, count=1)
+        for k, a in enumerate(answers, 1):
+            LS.append(fill("Fill in the Blanks (Type In)", f"Listening Fill in the Blanks: type the missing word for blank ({k}).", a, f"The speaker says: \"{full}\"", passage=gapped, listen=full, voice="f"))
+    for j, (text, right, wrongs) in enumerate(b["hcs"]):
+        LS.append(mc("Which summary best matches the recording?", [right] + wrongs, 0, "This summary covers the main points; the others add or change facts.", "Highlight Correct Summary", listen=text, voice="mf"[j % 2]))
+    for j, (text, q, right, wrongs, why) in enumerate(b["lmcs"]):
+        LS.append(mc(q, [right] + wrongs, 0, why, "Multiple Choice, Single Answer", listen=text, voice="fm"[j % 2]))
+    for j, (text, right, wrongs, why) in enumerate(b["smw"]):
+        LS.append(mc("Which word or phrase best completes the recording?", [right] + wrongs, 0, why, "Select Missing Word", listen=text, voice="mf"[j % 2]))
+    for true, shown, wrong in b["hiw"]:
+        words = [w.strip(".,") for w in shown.split()]
+        cand = sorted(set(wrong + [w for w in words if len(w) > 3 and w not in wrong][:4]), key=lambda w: words.index(w))
+        LS.append(multi("Highlight Incorrect Words: the transcript below has words that differ from what the speaker says. Choose the words that are different.", cand, [cand.index(w) for w in wrong], f"The speaker says: \"{true}\"", "Highlight Incorrect Words", passage=shown, listen=true, voice="m"))
+    LS += [fill("Write from Dictation", "<b>Write from Dictation.</b> Play the sentence, then type it exactly as you heard it.", s, f"\"{s}\"", listen=s, voice="f") for s in b["wfd"]]
+    assert (len(SW), len(RD), len(LS)) == (34, 22, 21), (tn, len(SW), len(RD), len(LS))
+    return [dict(sec, items=it) for sec, it in zip(SECS, (SW, RD, LS))]
+import re
+SW_PI_Q = SW[0]["q"]
+BANK = {}
+for mod in ("pte_bank_a", "pte_bank_b", "pte_bank_c"):
+    try: BANK.update(__import__(mod).T)
+    except ModuleNotFoundError: pass
+for n in sorted(BANK):
+    TESTS.append({"name": f"Model Test {n}", "sections": build_bank(BANK[n], n)})
+FULL = len(TESTS) >= 10
+EXAM = {"tests": TESTS, "beta": not FULL, "voiceBase": 1, "id": "pte", "title": "PTE Academic", "short": "PTE", "version": "2026.12.29.2", "accent": "en-GB", "voiceVariant": 1,
+        "intro": f"{'Ten full model tests' if FULL else str(len(TESTS)) + ' full model test' + ('s' if len(TESTS) > 1 else '')} in the PTE Academic format (22 question types, updated 7 August 2025), about 2 hours each: Speaking & Writing, Reading and Listening. Pearson does not publish exact item counts, so the number of each type here follows common patterns.",
+        "scoreNote": "This is a raw count of correct Reading and Listening answers, not an official PTE score (10 to 90)."}
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "PTE", "github", "pte", "data.js")
 open(out, "w", encoding="utf-8").write("window.EXAM = " + json.dumps(EXAM, ensure_ascii=False) + ";\n")
-print("wrote", out, [len(s["items"]) for s in EXAM["sections"]])
+print("wrote", out, len(TESTS), [[len(s["items"]) for s in t["sections"]] for t in TESTS])
