@@ -1,6 +1,6 @@
 # Free PTE Academic Practice
 
-10 full model tests in the PTE Academic format with all 22 question types (Pearson update of 7 August 2025), timed section by section. Free, no sign-up, no ads.
+20 full model tests in the PTE Academic format with all 22 question types (Pearson update of 7 August 2025), timed section by section. Free, no sign-up, no ads.
 
 **Live:** https://debapriyoguha.github.io/pte/
 

@@ -220,14 +220,15 @@ def build_bank(b, tn):
 import re
 SW_PI_Q = SW[0]["q"]
 BANK = {}
-for mod in ("pte_bank_a", "pte_bank_b", "pte_bank_c"):
+for mod in ("pte_bank_a", "pte_bank_b", "pte_bank_c", "pte_bank_d", "pte_bank_e", "pte_bank_f"):
     try: BANK.update(__import__(mod).T)
     except ModuleNotFoundError: pass
 for n in sorted(BANK):
     TESTS.append({"name": f"Model Test {n}", "sections": build_bank(BANK[n], n)})
 FULL = len(TESTS) >= 10
+NUMW = {10: "Ten", 11: "Eleven", 12: "Twelve", 13: "Thirteen", 14: "Fourteen", 15: "Fifteen", 16: "Sixteen", 17: "Seventeen", 18: "Eighteen", 19: "Nineteen", 20: "Twenty"}
 EXAM = {"tests": TESTS, "beta": not FULL, "voiceBase": 1, "id": "pte", "title": "PTE Academic", "short": "PTE", "version": "2026.12.29.2", "accent": "en-GB", "voiceVariant": 1,
-        "intro": f"{'Ten full model tests' if FULL else str(len(TESTS)) + ' full model test' + ('s' if len(TESTS) > 1 else '')} in the PTE Academic format (22 question types, updated 7 August 2025), about 2 hours each: Speaking & Writing, Reading and Listening. Pearson does not publish exact item counts, so the number of each type here follows common patterns.",
+        "intro": f"{NUMW.get(len(TESTS), len(TESTS))} full model tests in the PTE Academic format (22 question types, updated 7 August 2025), about 2 hours each: Speaking & Writing, Reading and Listening. Pearson does not publish exact item counts, so the number of each type here follows common patterns.",
         "scoreNote": "This is a raw count of correct Reading and Listening answers, not an official PTE score (10 to 90)."}
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "PTE", "github", "pte", "data.js")
 open(out, "w", encoding="utf-8").write("window.EXAM = " + json.dumps(EXAM, ensure_ascii=False) + ";\n")
